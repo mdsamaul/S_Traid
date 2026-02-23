@@ -1,0 +1,23 @@
+# Core
+Django>=4.2,<5.0
+whitenoise>=6.6.0
+gunicorn>=21.0.0
+
+# PDF Parsing (text + tables)
+pdfplumber>=0.10.0
+PyPDF2>=3.0.0
+
+# Image processing & OCR
+Pillow>=10.0.0
+opencv-python-headless>=4.8.0
+pytesseract>=0.3.10
+numpy>=1.24.0
+
+# Screen capture (optional - for non-headless)
+# pyautogui>=0.9.54
+
+# Scheduling
+APScheduler>=3.10.0
+
+# Utilities
+python-dotenv>=1.0.0

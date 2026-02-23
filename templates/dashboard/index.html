@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CryptoAI — Future Candle Predictor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg0: #060810;
+  --bg1: #0b0e1a;
+  --bg2: #111628;
+  --border: #1a2040;
+  --border2: #2a3560;
+  --green: #00e676;
+  --green2: #00c853;
+  --red: #ff1744;
+  --red2: #d50000;
+  --blue: #448aff;
+  --blue2: #2979ff;
+  --gold: #ffd740;
+  --text: #e8eaf6;
+  --muted: #546e7a;
+  --mono: 'Share Tech Mono', monospace;
+  --ui: 'Rajdhani', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg0);
+  color: var(--text);
+  font-family: var(--ui);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ─── Scanline overlay ─── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg, transparent, transparent 2px,
+    rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px
+  );
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* ─── Header ─── */
+header {
+  background: linear-gradient(90deg, #060810 0%, #0d1230 50%, #060810 100%);
+  border-bottom: 1px solid var(--border2);
+  padding: 0 24px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.logo {
+  font-family: var(--mono);
+  font-size: 1.1rem;
+  color: var(--blue);
+  letter-spacing: 2px;
+}
+.logo em { color: var(--green); font-style: normal; }
+
+.hud-bar {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+.hud-item { color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.hud-val { color: var(--gold); font-weight: 700; }
+.blink { animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.dot-live { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: pulse 1.5s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{box-shadow:0 0 0 0 rgba(0,230,118,0.4)} 50%{box-shadow:0 0 0 6px rgba(0,230,118,0)} }
+
+/* ─── Layout ─── */
+.main { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto; gap: 0; height: calc(100vh - 52px); overflow: hidden; }
+.left-col { overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.right-col { border-left: 1px solid var(--border2); overflow-y: auto; display: flex; flex-direction: column; }
+@media (max-width: 1100px) { .main { grid-template-columns: 1fr; height: auto; } .right-col { border-left: none; border-top: 1px solid var(--border2); } }
+
+/* ─── Panel ─── */
+.panel {
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.panel-header {
+  background: linear-gradient(90deg, var(--bg2), var(--bg1));
+  border-bottom: 1px solid var(--border);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--blue);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.panel-body { padding: 14px; }
+
+/* ─── Coin selector ─── */
+.coin-tabs { display: flex; gap: 0; }
+.coin-tab {
+  padding: 6px 20px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-family: var(--ui);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.coin-tab:first-child { border-radius: 6px 0 0 6px; }
+.coin-tab:last-child { border-radius: 0 6px 6px 0; }
+.coin-tab.active { background: var(--blue2); border-color: var(--blue); color: white; }
+
+/* ─── Big prediction display ─── */
+.pred-big {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.pred-side {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  text-align: center;
+  transition: all 0.3s;
+}
+.pred-side.dominant-up { border-color: var(--green); box-shadow: 0 0 20px rgba(0,230,118,0.1); }
+.pred-side.dominant-down { border-color: var(--red); box-shadow: 0 0 20px rgba(255,23,68,0.1); }
+.pred-dir {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 2px;
+  margin-bottom: 6px;
+}
+.pred-dir.up { color: var(--green); }
+.pred-dir.down { color: var(--red); }
+.pred-pct {
+  font-family: var(--mono);
+  font-size: 2.4rem;
+  font-weight: 900;
+  line-height: 1;
+}
+.pred-pct.up { color: var(--green); text-shadow: 0 0 20px rgba(0,230,118,0.5); }
+.pred-pct.down { color: var(--red); text-shadow: 0 0 20px rgba(255,23,68,0.5); }
+
+/* ─── Probability bar ─── */
+.prob-bar-wrap { margin: 10px 0; }
+.prob-track {
+  height: 8px;
+  background: var(--bg0);
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.prob-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.prob-fill.green { background: linear-gradient(90deg, var(--green2), var(--green)); }
+.prob-fill.red { background: linear-gradient(90deg, var(--red2), var(--red)); }
+.prob-labels { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.65rem; margin-top: 3px; }
+
+/* ─── Future Candle Cards ─── */
+.future-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.future-card {
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 8px;
+  text-align: center;
+  transition: all 0.3s;
+  position: relative;
+  overflow: hidden;
+}
+.future-card::before {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 3px;
+}
+.future-card.up::before { background: var(--green); }
+.future-card.down::before { background: var(--red); }
+.future-card.up { border-color: rgba(0,230,118,0.3); }
+.future-card.down { border-color: rgba(255,23,68,0.3); }
+
+.fc-label { font-size: 0.6rem; color: var(--muted); font-family: var(--mono); letter-spacing: 1px; }
+.fc-dir {
+  font-size: 1.4rem;
+  font-weight: 900;
+  margin: 4px 0;
+  font-family: var(--mono);
+}
+.fc-dir.up { color: var(--green); }
+.fc-dir.down { color: var(--red); }
+.fc-prob { font-size: 0.75rem; font-family: var(--mono); }
+.fc-prob.up { color: var(--green); }
+.fc-prob.down { color: var(--red); }
+.fc-price { font-size: 0.62rem; color: var(--muted); margin-top: 3px; font-family: var(--mono); }
+.fc-conf { font-size: 0.6rem; color: #546e7a; margin-top: 2px; }
+
+/* ─── Mini candle SVG ─── */
+.mini-candle-svg { overflow: visible; }
+
+/* ─── Main candlestick chart ─── */
+.chart-area { position: relative; }
+#main-chart-canvas { width: 100% !important; }
+
+/* ─── Reasoning box ─── */
+.reasoning-box {
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--blue);
+  border-radius: 4px;
+  padding: 10px 12px;
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  color: var(--muted);
+  line-height: 1.6;
+  min-height: 40px;
+}
+
+/* ─── Right panel: Input ─── */
+.input-section { padding: 14px; border-bottom: 1px solid var(--border); }
+.section-label {
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  color: var(--blue);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+
+/* ─── Camera view ─── */
+#camera-preview {
+  width: 100%;
+  height: 160px;
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+.camera-controls { display: flex; gap: 6px; margin-top: 8px; }
+
+/* ─── Upload zones ─── */
+.upload-zone {
+  border: 1px dashed var(--border2);
+  border-radius: 6px;
+  padding: 14px;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: var(--bg0);
+}
+.upload-zone:hover { border-color: var(--blue); background: rgba(41,121,255,0.05); }
+.upload-zone input { display: none; }
+.upload-icon { font-size: 1.4rem; }
+.upload-label { font-size: 0.72rem; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
+
+/* ─── Buttons ─── */
+.btn {
+  padding: 6px 14px;
+  border-radius: 4px;
+  border: 1px solid;
+  cursor: pointer;
+  font-family: var(--ui);
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.5px;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.btn-blue { background: rgba(41,121,255,0.15); border-color: var(--blue2); color: var(--blue); }
+.btn-blue:hover { background: var(--blue2); color: white; }
+.btn-green { background: rgba(0,200,83,0.15); border-color: var(--green2); color: var(--green); }
+.btn-green:hover { background: var(--green2); color: white; }
+.btn-red { background: rgba(213,0,0,0.15); border-color: var(--red2); color: var(--red); }
+.btn-red:hover { background: var(--red2); color: white; }
+.btn-gold { background: rgba(255,215,64,0.12); border-color: var(--gold); color: var(--gold); }
+.btn-gold:hover { background: var(--gold); color: black; }
+.btn-full { width: 100%; text-align: center; padding: 9px; }
+
+/* ─── Stats row ─── */
+.stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.stat-box { background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; padding: 10px; text-align: center; }
+.stat-n { font-family: var(--mono); font-size: 1.3rem; font-weight: 700; color: var(--blue); }
+.stat-l { font-size: 0.6rem; color: var(--muted); font-family: var(--mono); letter-spacing: 0.5px; }
+
+/* ─── PDF list ─── */
+.pdf-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: var(--bg0);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  margin-bottom: 5px;
+  font-size: 0.72rem;
+}
+.pdf-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; font-family: var(--mono); }
+.badge { padding: 2px 7px; border-radius: 3px; font-size: 0.62rem; font-family: var(--mono); font-weight: 700; }
+.badge-g { background: rgba(0,200,83,0.15); color: var(--green); }
+.badge-b { background: rgba(41,121,255,0.15); color: var(--blue); }
+.badge-r { background: rgba(213,0,0,0.15); color: var(--red); }
+
+/* ─── Indicator row ─── */
+.indicator-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.ind-box { background: var(--bg0); border: 1px solid var(--border); border-radius: 4px; padding: 5px 10px; font-family: var(--mono); font-size: 0.65rem; }
+.ind-label { color: var(--muted); }
+.ind-val { font-size: 0.85rem; font-weight: 700; }
+.ind-val.bullish { color: var(--green); }
+.ind-val.bearish { color: var(--red); }
+.ind-val.neutral { color: var(--gold); }
+
+/* ─── Toast ─── */
+#toasts { position: fixed; bottom: 20px; right: 20px; z-index: 9000; display: flex; flex-direction: column; gap: 6px; }
+.toast {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  max-width: 280px;
+  animation: toastIn 0.3s ease;
+}
+.toast.ok { border-left: 3px solid var(--green); }
+.toast.err { border-left: 3px solid var(--red); }
+.toast.info { border-left: 3px solid var(--blue); }
+@keyframes toastIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+/* ─── Spinner ─── */
+.spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ─── Interval badge ─── */
+.interval-badge { 
+  font-family: var(--mono); font-size: 0.68rem; 
+  background: var(--bg2); border: 1px solid var(--border);
+  padding: 3px 10px; border-radius: 3px; color: var(--gold);
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════ HEADER -->
+<header>
+  <div class="logo">CRYPTO<em>AI</em> // CANDLE PREDICTOR</div>
+  <div class="hud-bar">
+    <div class="hud-item"><div class="dot-live"></div> LIVE</div>
+    <div class="hud-item">REFRESH: <span class="hud-val" id="hud-countdown">30</span>s</div>
+    <div class="hud-item">PATTERNS: <span class="hud-val" id="hud-patterns">{{ total_patterns }}</span></div>
+    <div class="hud-item">PREDS: <span class="hud-val" id="hud-preds">{{ total_predictions }}</span></div>
+    <div class="hud-item">TIME: <span class="hud-val blink" id="hud-time">--:--:--</span></div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════════ MAIN GRID -->
+<div class="main">
+
+  <!-- ════════════ LEFT COLUMN ════════════ -->
+  <div class="left-col">
+
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-box"><div class="stat-n" id="st-pdf">{{ total_pdfs }}</div><div class="stat-l">PDFs</div></div>
+      <div class="stat-box"><div class="stat-n" id="st-pat">{{ total_patterns }}</div><div class="stat-l">PATTERNS</div></div>
+      <div class="stat-box"><div class="stat-n" id="st-prd">{{ total_predictions }}</div><div class="stat-l">PREDICTIONS</div></div>
+      <div class="stat-box"><div class="stat-n" id="st-can">{{ total_candles }}</div><div class="stat-l">CANDLES</div></div>
+    </div>
+
+    <!-- Coin tabs + prediction display -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>⚡ PROBABILITY ANALYSIS</span>
+        <div class="coin-tabs">
+          <button class="coin-tab active" id="tab-btc" onclick="switchCoin('BTC')">₿ BTC</button>
+          <button class="coin-tab" id="tab-eth" onclick="switchCoin('ETH')">Ξ ETH</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        <!-- UP/DOWN big display -->
+        <div class="pred-big">
+          <div class="pred-side" id="up-side">
+            <div class="pred-dir up">▲ BULLISH / UP</div>
+            <div class="pred-pct up" id="up-pct">50.0%</div>
+          </div>
+          <div class="pred-side" id="down-side">
+            <div class="pred-dir down">▼ BEARISH / DOWN</div>
+            <div class="pred-pct down" id="down-pct">50.0%</div>
+          </div>
+        </div>
+
+        <!-- Bar -->
+        <div class="prob-bar-wrap">
+          <div class="prob-track">
+            <div class="prob-fill green" id="up-bar" style="width:50%"></div>
+          </div>
+          <div class="prob-labels">
+            <span style="color:var(--green)">▲ UP <span id="up-bar-lbl">50%</span></span>
+            <span style="color:var(--gold)">CONFIDENCE: <span id="conf-val">0%</span></span>
+            <span style="color:var(--red)">▼ DOWN <span id="dn-bar-lbl">50%</span></span>
+          </div>
+        </div>
+
+        <!-- Indicators -->
+        <div class="indicator-row">
+          <div class="ind-box">
+            <div class="ind-label">PRICE</div>
+            <div class="ind-val neutral" id="cur-price">—</div>
+          </div>
+          <div class="ind-box">
+            <div class="ind-label">RSI</div>
+            <div class="ind-val neutral" id="cur-rsi">—</div>
+          </div>
+          <div class="ind-box">
+            <div class="ind-label">DIRECTION</div>
+            <div class="ind-val neutral" id="cur-dir">—</div>
+          </div>
+          <div class="ind-box">
+            <div class="ind-label">PDF MATCH</div>
+            <div class="ind-val neutral" id="pdf-match">0</div>
+          </div>
+          <div class="ind-box">
+            <div class="ind-label">UPDATED</div>
+            <div class="ind-val neutral" id="cur-time" style="font-size:0.65rem">—</div>
+          </div>
+        </div>
+
+        <!-- Reasoning -->
+        <div class="reasoning-box" id="reasoning-box">
+          Upload a PDF and chart screenshot, then click Predict Now to begin analysis.
+        </div>
+      </div>
+    </div>
+
+    <!-- Future 4 Candles -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>🔮 FUTURE CANDLE PREDICTION (NEXT 4 CANDLES)</span>
+        <span style="color:var(--muted);font-size:0.6rem">Probability decreases with each candle</span>
+      </div>
+      <div class="panel-body">
+        <div class="future-grid" id="future-candles-grid">
+          <!-- Populated by JS -->
+          <div class="future-card" style="grid-column:1/-1;text-align:center;padding:20px;color:var(--muted);font-family:var(--mono);font-size:0.7rem">
+            Run a prediction to see future candle forecasts
+          </div>
+        </div>
+        <!-- Mini candlestick preview of future -->
+        <div style="margin-top:12px">
+          <svg id="future-svg" width="100%" height="80" viewBox="0 0 600 80" style="border:1px solid var(--border);border-radius:4px;background:var(--bg0)">
+            <text x="300" y="45" text-anchor="middle" fill="#546e7a" font-family="monospace" font-size="11">Future candles appear here after prediction</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main candlestick + history chart -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>📊 CANDLESTICK CHART (CAPTURED + FUTURE)</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="btn btn-blue" style="padding:3px 10px;font-size:0.65rem" onclick="switchCoin('BTC');loadChart()">BTC</button>
+          <button class="btn btn-blue" style="padding:3px 10px;font-size:0.65rem" onclick="switchCoin('ETH');loadChart()">ETH</button>
+        </div>
+      </div>
+      <div class="panel-body chart-area" style="padding:10px">
+        <canvas id="main-chart-canvas" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- Probability history -->
+    <div class="panel">
+      <div class="panel-header"><span>📈 PROBABILITY HISTORY</span></div>
+      <div class="panel-body" style="padding:10px">
+        <canvas id="history-chart-canvas" height="120"></canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ════════════ RIGHT COLUMN ════════════ -->
+  <div class="right-col">
+
+    <!-- Camera input -->
+    <div class="input-section">
+      <div class="section-label">📷 CAMERA / SCREEN INPUT</div>
+
+      <video id="camera-preview" autoplay muted playsinline></video>
+
+      <div class="camera-controls">
+        <button class="btn btn-green" onclick="startCamera()">▶ Start Camera</button>
+        <button class="btn btn-red" onclick="stopCamera()">■ Stop</button>
+        <button class="btn btn-gold" onclick="captureFromCamera()">📸 Capture</button>
+      </div>
+
+      <div style="margin-top:8px;font-size:0.62rem;color:var(--muted);font-family:var(--mono)">
+        Point camera at your trading chart screen → Capture → Auto-analyze
+      </div>
+      <div id="camera-status" style="margin-top:6px;font-family:var(--mono);font-size:0.65rem;color:var(--muted)"></div>
+    </div>
+
+    <!-- Screenshot upload -->
+    <div class="input-section">
+      <div class="section-label">🖼️ UPLOAD CHART SCREENSHOT</div>
+      <div class="upload-zone" onclick="document.getElementById('img-input').click()">
+        <div class="upload-icon">📊</div>
+        <div class="upload-label">Click or drop chart image<br>(PNG, JPG, WEBP)</div>
+        <input type="file" id="img-input" accept="image/*" onchange="uploadChartImage(this)">
+      </div>
+      <div id="img-status" style="margin-top:8px;font-family:var(--mono);font-size:0.65rem;color:var(--muted)"></div>
+
+      <!-- Extracted data preview -->
+      <div id="extracted-preview" style="display:none;margin-top:8px">
+        <div class="section-label" style="margin-bottom:6px">EXTRACTED DATA</div>
+        <div id="extracted-vals" style="font-family:var(--mono);font-size:0.62rem;color:var(--muted);line-height:1.9;background:var(--bg0);padding:8px;border-radius:4px;border:1px solid var(--border)"></div>
+      </div>
+    </div>
+
+    <!-- PDF upload -->
+    <div class="input-section">
+      <div class="section-label">📚 UPLOAD PDF / TRADING BOOK</div>
+      <div class="upload-zone" onclick="document.getElementById('pdf-input').click()">
+        <div class="upload-icon">📄</div>
+        <div class="upload-label">Trading books, strategies, pattern guides<br>Text + Images + Graphs extracted</div>
+        <input type="file" id="pdf-input" accept=".pdf" onchange="uploadPDF(this)">
+      </div>
+      <div id="pdf-status" style="margin-top:8px;font-family:var(--mono);font-size:0.65rem;color:var(--muted)"></div>
+    </div>
+
+    <!-- PDF list -->
+    <div class="input-section">
+      <div class="section-label">LOADED DOCUMENTS</div>
+      <div id="pdf-list">
+        <div style="font-family:var(--mono);font-size:0.65rem;color:var(--muted)">No PDFs loaded yet</div>
+      </div>
+
+      <!-- Pattern breakdown -->
+      <div style="margin-top:10px">
+        <div style="font-family:var(--mono);font-size:0.62rem;color:var(--muted);line-height:2">
+          <span style="color:var(--green)">▲ BULLISH: <b id="p-bull">0</b></span> &nbsp;
+          <span style="color:var(--red)">▼ BEARISH: <b id="p-bear">0</b></span> &nbsp;
+          <span style="color:var(--gold)">◆ NEUTRAL: <b id="p-neut">0</b></span> &nbsp;
+          <span style="color:var(--blue)">👁 VISUAL: <b id="p-vis">0</b></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="input-section">
+      <div class="section-label">⚙️ PREDICTION CONTROLS</div>
+
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn btn-gold btn-full" onclick="predictNow()">🎯 PREDICT NOW (BTC + ETH)</button>
+
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-green" style="flex:1" onclick="startScheduler(30)">▶ AUTO 30s</button>
+          <button class="btn btn-green" style="flex:1" onclick="startScheduler(60)">▶ AUTO 60s</button>
+          <button class="btn btn-red" style="flex:1" onclick="stopScheduler()">■ STOP</button>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:0.65rem">
+          SCHEDULER: <span id="sched-status" class="badge badge-r">STOPPED</span>
+          <span id="sched-next" style="color:var(--muted)"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Webcam API capture -->
+    <div class="input-section">
+      <div class="section-label">🌐 SERVER-SIDE SCREEN CAPTURE</div>
+      <div style="font-size:0.65rem;color:var(--muted);font-family:var(--mono);margin-bottom:8px">
+        Capture from server's webcam (if connected)
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-blue btn-full" onclick="serverCapture()">📷 SERVER CAPTURE</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Toasts -->
+<div id="toasts"></div>
+
+<!-- ═══════════════════════════════════════════════════════ JAVASCRIPT -->
+<script>
+// ── State ────────────────────────────────────────────────────────────
+const state = {
+  activeCoin: 'BTC',
+  countdown: 30,
+  countdownTimer: null,
+  liveData: {},
+  cameraStream: null,
+  mainChart: null,
+  historyChart: null,
+};
+
+function getCookie(name) {
+  const v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
+  return v ? v[2] : null;
+}
+
+async function api(url, opts = {}) {
+  const defaults = { headers: { 'X-CSRFToken': getCookie('csrftoken'), ...(opts.headers || {}) } };
+  const res = await fetch(url, { ...defaults, ...opts });
+  return res.json();
+}
+
+// ── Toast ────────────────────────────────────────────────────────────
+function toast(msg, type = 'info', ms = 4000) {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+// ── Clock ────────────────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('hud-time').textContent = new Date().toLocaleTimeString('en-GB');
+}, 1000);
+
+// ── Coin Switch ──────────────────────────────────────────────────────
+function switchCoin(coin) {
+  state.activeCoin = coin;
+  document.getElementById('tab-btc').className = 'coin-tab' + (coin === 'BTC' ? ' active' : '');
+  document.getElementById('tab-eth').className = 'coin-tab' + (coin === 'ETH' ? ' active' : '');
+  if (state.liveData.predictions) {
+    updatePredUI(state.liveData.predictions[coin]);
+    renderFutureCandles(state.liveData.predictions?.[coin]?.future_candles || []);
+    renderMainChart(state.liveData);
+    renderHistoryChart(state.liveData);
+  }
+}
+
+// ── Update prediction UI ─────────────────────────────────────────────
+function updatePredUI(pred) {
+  if (!pred) return;
+  const up = pred.up ?? pred.up_probability ?? 50;
+  const dn = pred.down ?? pred.down_probability ?? 50;
+  const conf = pred.confidence ?? 0;
+  const dir = pred.direction || (up > dn ? 'UP' : 'DOWN');
+
+  document.getElementById('up-pct').textContent = `${up.toFixed(1)}%`;
+  document.getElementById('down-pct').textContent = `${dn.toFixed(1)}%`;
+  document.getElementById('up-bar').style.width = `${up}%`;
+  document.getElementById('up-bar-lbl').textContent = `${up.toFixed(1)}%`;
+  document.getElementById('dn-bar-lbl').textContent = `${dn.toFixed(1)}%`;
+  document.getElementById('conf-val').textContent = `${conf.toFixed(1)}%`;
+
+  // Dominant glow
+  document.getElementById('up-side').className = `pred-side${dir === 'UP' ? ' dominant-up' : ''}`;
+  document.getElementById('down-side').className = `pred-side${dir === 'DOWN' ? ' dominant-down' : ''}`;
+
+  // Indicators
+  const priceEl = document.getElementById('cur-price');
+  if (pred.current_price) {
+    priceEl.textContent = `$${pred.current_price.toLocaleString()}`;
+  }
+  const rsiEl = document.getElementById('cur-rsi');
+  if (pred.current_rsi != null) {
+    rsiEl.textContent = pred.current_rsi.toFixed(1);
+    rsiEl.className = `ind-val ${pred.current_rsi < 30 ? 'bullish' : pred.current_rsi > 70 ? 'bearish' : 'neutral'}`;
+  }
+  document.getElementById('cur-dir').textContent = dir;
+  document.getElementById('cur-dir').className = `ind-val ${dir === 'UP' ? 'bullish' : dir === 'DOWN' ? 'bearish' : 'neutral'}`;
+  document.getElementById('pdf-match').textContent = pred.patterns_count ?? 0;
+  if (pred.time) document.getElementById('cur-time').textContent = pred.time;
+  if (pred.reasoning) document.getElementById('reasoning-box').textContent = pred.reasoning;
+}
+
+// ── Future Candles ───────────────────────────────────────────────────
+function renderFutureCandles(candles) {
+  const grid = document.getElementById('future-candles-grid');
+  const svg = document.getElementById('future-svg');
+
+  if (!candles || !candles.length) {
+    grid.innerHTML = `<div class="future-card" style="grid-column:1/-1;text-align:center;padding:20px;color:var(--muted);font-family:var(--mono);font-size:0.7rem">Run a prediction to see future candle forecasts</div>`;
+    return;
+  }
+
+  // Cards
+  grid.innerHTML = candles.map(c => `
+    <div class="future-card ${c.direction.toLowerCase()}">
+      <div class="fc-label">CANDLE +${c.candle_num}</div>
+      <div class="fc-dir ${c.direction.toLowerCase()}">${c.direction === 'UP' ? '▲' : '▼'}</div>
+      <div class="fc-prob ${c.direction.toLowerCase()}">${Math.max(c.up_probability, c.down_probability).toFixed(1)}%</div>
+      <div class="fc-price">≈$${c.close?.toFixed(0) ?? '—'}</div>
+      <div class="fc-conf">conf: ${(c.confidence * 100).toFixed(0)}%</div>
+    </div>
+  `).join('');
+
+  // Mini SVG candlestick
+  drawFutureSVG(candles, svg);
+}
+
+function drawFutureSVG(candles, svgEl) {
+  const W = 600, H = 80;
+  const pad = { l: 40, r: 10, t: 8, b: 8 };
+  const cW = (W - pad.l - pad.r) / candles.length;
+
+  const prices = candles.flatMap(c => [c.high, c.low]);
+  const minP = Math.min(...prices);
+  const maxP = Math.max(...prices);
+  const range = maxP - minP || 1;
+  const toY = p => pad.t + (H - pad.t - pad.b) - ((p - minP) / range) * (H - pad.t - pad.b);
+
+  let content = `<rect width="${W}" height="${H}" fill="#060810"/>`;
+
+  candles.forEach((c, i) => {
+    const x = pad.l + i * cW;
+    const cx = x + cW * 0.5;
+    const bw = cW * 0.6;
+    const color = c.direction === 'UP' ? '#00e676' : '#ff1744';
+    const oY = toY(c.open), clY = toY(c.close), hiY = toY(c.high), loY = toY(c.low);
+    const top = Math.min(oY, clY), bot = Math.max(oY, clY);
+
+    content += `<line x1="${cx}" y1="${hiY}" x2="${cx}" y2="${loY}" stroke="${color}" stroke-width="1"/>`;
+    content += `<rect x="${cx - bw/2}" y="${top}" width="${bw}" height="${Math.max(2, bot-top)}" fill="${color}" opacity="0.85"/>`;
+    content += `<text x="${cx}" y="${H-1}" text-anchor="middle" fill="${color}" font-size="7" font-family="monospace">+${c.candle_num}</text>`;
+    // Probability label
+    content += `<text x="${cx}" y="${hiY - 3}" text-anchor="middle" fill="${color}" font-size="7" font-family="monospace">${Math.max(c.up_probability, c.down_probability).toFixed(0)}%</text>`;
+  });
+
+  svgEl.innerHTML = content;
+}
+
+// ── Main Candlestick Chart ────────────────────────────────────────────
+function renderMainChart(liveData) {
+  const coin = state.activeCoin;
+  const realCandles = (liveData.candles?.[coin] || []).slice(-20);
+  const pred = liveData.predictions?.[coin];
+  const futureCandles = pred?.future_candles || [];
+
+  const labels = [
+    ...realCandles.map(c => c.time || ''),
+    ...futureCandles.map(c => `+${c.candle_num}`),
+  ];
+
+  // Build datasets
+  const allCandles = [...realCandles, ...futureCandles.map(c => ({
+    open: c.open, high: c.high, low: c.low, close: c.close,
+    direction: c.direction, isFuture: true,
+  }))];
+
+  // Use Chart.js bar chart as candlestick approximation
+  const closes = allCandles.map((c, i) => ({
+    x: labels[i],
+    y: c.close || null,
+    isFuture: c.isFuture || false,
+    direction: c.direction || (c.close >= c.open ? 'UP' : 'DOWN'),
+  }));
+
+  const opens = allCandles.map(c => c.open);
+  const highs = allCandles.map(c => c.high);
+  const lows = allCandles.map(c => c.low);
+  const closePrices = allCandles.map(c => c.close);
+
+  const canvas = document.getElementById('main-chart-canvas');
+  if (state.mainChart) { state.mainChart.destroy(); state.mainChart = null; }
+
+  const ctx = canvas.getContext('2d');
+
+  // Draw custom candlesticks using plugin
+  state.mainChart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Price (Close)',
+          data: closePrices,
+          backgroundColor: allCandles.map(c => {
+            const isUp = c.direction === 'UP' || (c.close >= c.open);
+            const alpha = c.isFuture ? '55' : 'cc';
+            return isUp ? `#00e676${alpha}` : `#ff1744${alpha}`;
+          }),
+          borderColor: allCandles.map(c => {
+            const isUp = c.direction === 'UP' || (c.close >= c.open);
+            return isUp ? '#00e676' : '#ff1744';
+          }),
+          borderWidth: 1,
+          borderRadius: 2,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const i = ctx.dataIndex;
+              const c = allCandles[i] || {};
+              return [
+                `Close: $${(c.close || 0).toFixed(2)}`,
+                `Open: $${(c.open || 0).toFixed(2)}`,
+                `High: $${(c.high || 0).toFixed(2)}`,
+                `Low: $${(c.low || 0).toFixed(2)}`,
+                c.isFuture ? '🔮 PREDICTED' : '📊 CAPTURED',
+              ];
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#1a2040' },
+          ticks: { color: '#546e7a', font: { size: 9, family: 'Share Tech Mono' }, maxTicksLimit: 12 }
+        },
+        y: {
+          grid: { color: '#1a2040' },
+          ticks: { color: '#546e7a', font: { size: 9, family: 'Share Tech Mono' },
+            callback: v => '$' + v?.toLocaleString()
+          }
+        }
+      }
+    }
+  });
+
+  // Draw separator line between real and predicted
+  if (realCandles.length > 0 && futureCandles.length > 0) {
+    // Add annotation via afterDraw
+    const plugin = {
+      id: 'separator',
+      afterDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const xScale = scales.x;
+        const sepIdx = realCandles.length - 0.5;
+        const x = xScale.getPixelForValue(sepIdx);
+        ctx.save();
+        ctx.strokeStyle = '#ffd740';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, chartArea.top);
+        ctx.lineTo(x, chartArea.bottom);
+        ctx.stroke();
+        ctx.fillStyle = '#ffd740';
+        ctx.font = '9px Share Tech Mono';
+        ctx.fillText('NOW ▶', x + 4, chartArea.top + 12);
+        ctx.restore();
+      }
+    };
+    // Re-register plugin (simple version)
+    Chart.register(plugin);
+    state.mainChart.update();
+  }
+}
+
+// ── Probability History Chart ─────────────────────────────────────────
+function renderHistoryChart(liveData) {
+  const coin = state.activeCoin;
+  const history = liveData.history?.[coin] || [];
+
+  if (!history.length) return;
+
+  const canvas = document.getElementById('history-chart-canvas');
+  if (state.historyChart) { state.historyChart.destroy(); state.historyChart = null; }
+
+  state.historyChart = new Chart(canvas.getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: history.map(h => h.time),
+      datasets: [
+        {
+          label: 'UP %',
+          data: history.map(h => h.up),
+          borderColor: '#00e676',
+          backgroundColor: 'rgba(0,230,118,0.08)',
+          fill: true,
+          tension: 0.4,
+          pointRadius: 2,
+          borderWidth: 1.5,
+        },
+        {
+          label: 'DOWN %',
+          data: history.map(h => h.down),
+          borderColor: '#ff1744',
+          backgroundColor: 'rgba(255,23,68,0.08)',
+          fill: true,
+          tension: 0.4,
+          pointRadius: 2,
+          borderWidth: 1.5,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#546e7a', font: { size: 9, family: 'Share Tech Mono' }, boxWidth: 12 } } },
+      scales: {
+        y: { min: 0, max: 100, grid: { color: '#1a2040' }, ticks: { color: '#546e7a', font: { size: 8, family: 'Share Tech Mono' } } },
+        x: { grid: { color: '#1a2040' }, ticks: { color: '#546e7a', font: { size: 8, family: 'Share Tech Mono' }, maxTicksLimit: 8 } }
+      }
+    }
+  });
+}
+
+// ── Load all live data ────────────────────────────────────────────────
+async function loadLiveData() {
+  try {
+    const data = await api('/api/live/');
+    state.liveData = data;
+
+    // Update coin display
+    updatePredUI(data.predictions?.[state.activeCoin]);
+    renderFutureCandles(data.predictions?.[state.activeCoin]?.future_candles || []);
+    renderMainChart(data);
+    renderHistoryChart(data);
+
+    // Update stats
+    const ps = data.patterns || {};
+    document.getElementById('p-bull').textContent = ps.bullish || 0;
+    document.getElementById('p-bear').textContent = ps.bearish || 0;
+    document.getElementById('p-neut').textContent = ps.neutral || 0;
+    document.getElementById('p-vis').textContent = ps.visual || 0;
+    document.getElementById('hud-patterns').textContent = ps.total || 0;
+    document.getElementById('st-pat').textContent = ps.total || 0;
+
+    // Candle count
+    const totalCandles = (data.candles?.BTC?.length || 0) + (data.candles?.ETH?.length || 0);
+    document.getElementById('st-can').textContent = totalCandles;
+
+  } catch(e) {
+    console.error('Live data error:', e);
+  }
+}
+
+// ── Countdown & auto-refresh ──────────────────────────────────────────
+function startCountdown(seconds = 30) {
+  state.countdown = seconds;
+  clearInterval(state.countdownTimer);
+  state.countdownTimer = setInterval(() => {
+    state.countdown--;
+    document.getElementById('hud-countdown').textContent = state.countdown;
+    if (state.countdown <= 0) {
+      state.countdown = seconds;
+      loadLiveData();
+    }
+  }, 1000);
+}
+
+// ── PDF List ──────────────────────────────────────────────────────────
+async function loadPDFList() {
+  try {
+    const data = await api('/api/pdf/list/');
+    const container = document.getElementById('pdf-list');
+    const docs = data.documents || [];
+
+    if (!docs.length) {
+      container.innerHTML = `<div style="font-family:var(--mono);font-size:0.65rem;color:var(--muted)">No PDFs loaded yet</div>`;
+      document.getElementById('st-pdf').textContent = '0';
+      return;
+    }
+
+    document.getElementById('st-pdf').textContent = docs.length;
+    container.innerHTML = docs.map(d => `
+      <div class="pdf-item">
+        <div class="pdf-name" title="${d.name}">${d.name}</div>
+        <div style="display:flex;gap:4px;align-items:center">
+          <span class="badge badge-b">${d.pattern_count}p</span>
+          ${d.image_count > 0 ? `<span class="badge badge-g">${d.image_count}img</span>` : ''}
+          <span class="badge ${d.processed ? 'badge-g' : 'badge-r'}">${d.processed ? 'OK' : '...'}</span>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+// ── Upload PDF ────────────────────────────────────────────────────────
+async function uploadPDF(input) {
+  if (!input.files.length) return;
+  const file = input.files[0];
+  const statusEl = document.getElementById('pdf-status');
+  statusEl.innerHTML = '<span class="spin"></span> Processing PDF (text + images + graphs)...';
+
+  const fd = new FormData();
+  fd.append('pdf_file', file);
+
+  try {
+    const data = await fetch('/api/pdf/upload/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': getCookie('csrftoken') },
+      body: fd,
+    }).then(r => r.json());
+
+    if (data.success) {
+      statusEl.innerHTML = `✅ ${data.patterns}p extracted (${data.stats?.visual_patterns || 0} visual) from "${data.name}"`;
+      toast(`PDF loaded: ${data.patterns} patterns (${data.bullish} bull, ${data.bearish} bear, ${data.visual} visual)`, 'ok');
+      loadPDFList();
+    } else {
+      statusEl.innerHTML = `❌ ${data.error}`;
+      toast('PDF error: ' + data.error, 'err');
+    }
+  } catch(e) {
+    statusEl.innerHTML = '❌ Upload failed';
+    toast('Upload error: ' + e.message, 'err');
+  }
+  input.value = '';
+}
+
+// ── Upload chart image ────────────────────────────────────────────────
+async function uploadChartImage(input) {
+  if (!input.files.length) return;
+  const file = input.files[0];
+  const statusEl = document.getElementById('img-status');
+  statusEl.innerHTML = '<span class="spin"></span> Analyzing chart with OCR...';
+
+  const fd = new FormData();
+  fd.append('image', file);
+  fd.append('coin', state.activeCoin);
+
+  try {
+    const data = await fetch('/api/capture/upload/', {
+      method: 'POST',
+      headers: { 'X-CSRFToken': getCookie('csrftoken') },
+      body: fd,
+    }).then(r => r.json());
+
+    if (data.success) {
+      const cd = data.chart_data;
+      statusEl.innerHTML = `✅ Analyzed! Coin: ${cd.coin || '?'}, Price: ${cd.current_price || '?'}`;
+
+      // Show extracted data
+      const prev = document.getElementById('extracted-preview');
+      const vals = document.getElementById('extracted-vals');
+      prev.style.display = 'block';
+      vals.innerHTML = [
+        `💰 Coin: <b style="color:var(--gold)">${cd.coin || 'N/A'}</b>`,
+        `📊 Price: <b style="color:var(--blue)">${cd.current_price ? '$' + cd.current_price.toLocaleString() : 'N/A'}</b>`,
+        `📈 RSI: <b style="color:${cd.rsi < 30 ? '#00e676' : cd.rsi > 70 ? '#ff1744' : '#ffd740'}">${cd.rsi || 'N/A'}</b>`,
+        `📉 MACD: <b>${cd.macd || 'N/A'}</b>`,
+        `📦 Volume: <b>${cd.volume ? cd.volume.toLocaleString() : 'N/A'}</b>`,
+        `⏱ Timeframe: <b>${cd.timeframe || 'N/A'}</b>`,
+        `🕯 Candle Color: <b style="color:${cd.candle_color === 'bullish' ? '#00e676' : '#ff1744'}">${cd.candle_color || 'N/A'}</b>`,
+        `📐 Trend: <b>${cd.trend || 'N/A'}</b>`,
+      ].join('<br>');
+
+      document.getElementById('st-can').textContent =
+        parseInt(document.getElementById('st-can').textContent || 0) + 1;
+
+      toast('Chart analyzed! Running prediction...', 'ok');
+      // Auto-run prediction after image upload
+      setTimeout(() => predictNow(), 400);
+    } else {
+      statusEl.innerHTML = `❌ ${data.error}`;
+      toast('Image error: ' + data.error, 'err');
+    }
+  } catch(e) {
+    statusEl.innerHTML = '❌ Analysis failed';
+    toast('Error: ' + e.message, 'err');
+  }
+  input.value = '';
+}
+
+// ── Camera ────────────────────────────────────────────────────────────
+async function startCamera() {
+  try {
+    state.cameraStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 360 } }
+    });
+    document.getElementById('camera-preview').srcObject = state.cameraStream;
+    document.getElementById('camera-status').textContent = '✅ Camera active — point at your trading chart';
+    toast('Camera started!', 'ok');
+  } catch(e) {
+    toast('Camera error: ' + e.message + ' — Use image upload instead', 'err');
+    document.getElementById('camera-status').textContent = '❌ ' + e.message;
+  }
+}
+
+function stopCamera() {
+  if (state.cameraStream) {
+    state.cameraStream.getTracks().forEach(t => t.stop());
+    state.cameraStream = null;
+    document.getElementById('camera-preview').srcObject = null;
+    document.getElementById('camera-status').textContent = 'Camera stopped';
+  }
+}
+
+async function captureFromCamera() {
+  const video = document.getElementById('camera-preview');
+  if (!video.srcObject) {
+    toast('Start camera first!', 'err');
+    return;
+  }
+
+  // Capture frame to canvas, then send as image
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth || 640;
+  canvas.height = video.videoHeight || 360;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+
+  canvas.toBlob(async (blob) => {
+    const fd = new FormData();
+    fd.append('image', blob, 'camera_frame.png');
+    fd.append('coin', state.activeCoin);
+
+    document.getElementById('camera-status').innerHTML = '<span class="spin"></span> Analyzing frame...';
+    try {
+      const data = await fetch('/api/capture/upload/', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCookie('csrftoken') },
+        body: fd,
+      }).then(r => r.json());
+
+      if (data.success) {
+        const cd = data.chart_data;
+        document.getElementById('camera-status').textContent =
+          `✅ Captured! Price: ${cd.current_price || '?'} | RSI: ${cd.rsi || '?'} | Trend: ${cd.trend || '?'}`;
+        toast('Frame captured and analyzed!', 'ok');
+        setTimeout(predictNow, 400);
+      } else {
+        document.getElementById('camera-status').textContent = '❌ ' + data.error;
+      }
+    } catch(e) {
+      document.getElementById('camera-status').textContent = '❌ Error: ' + e.message;
+    }
+  }, 'image/png');
+}
+
+// ── Server screenshot ─────────────────────────────────────────────────
+async function serverCapture() {
+  toast('Requesting server-side screenshot...', 'info');
+  try {
+    const data = await api('/api/capture/screen/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ coin: state.activeCoin }),
+    });
+    if (data.success) {
+      toast('Screenshot captured!', 'ok');
+      setTimeout(predictNow, 400);
+    } else {
+      toast('Screenshot failed: ' + data.error, 'err');
+    }
+  } catch(e) {
+    toast('Error: ' + e.message, 'err');
+  }
+}
+
+// ── Predict Now ───────────────────────────────────────────────────────
+async function predictNow() {
+  toast('Running AI analysis...', 'info', 2000);
+  try {
+    const data = await api('/api/ai/predict/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ coins: ['BTC', 'ETH'] }),
+    });
+
+    if (data.success) {
+      const pred = data.predictions?.[state.activeCoin];
+      if (pred && !pred.error) {
+        updatePredUI({
+          up: pred.up_probability,
+          down: pred.down_probability,
+          direction: pred.direction,
+          confidence: pred.confidence,
+          reasoning: pred.reasoning,
+          future_candles: pred.future_candles,
+          current_price: pred.current_price,
+          current_rsi: pred.current_rsi,
+          time: new Date().toLocaleTimeString(),
+          patterns_count: pred.patterns_matched?.length || 0,
+        });
+        renderFutureCandles(pred.future_candles || []);
+        
+        const btcPred = data.predictions?.BTC;
+        const ethPred = data.predictions?.ETH;
+        toast(
+          `BTC: ${btcPred?.up_probability?.toFixed(1)}% UP | ETH: ${ethPred?.up_probability?.toFixed(1)}% UP`,
+          'ok'
+        );
+
+        // Update prediction count
+        document.getElementById('hud-preds').textContent =
+          parseInt(document.getElementById('hud-preds').textContent || 0) + 2;
+        document.getElementById('st-prd').textContent =
+          parseInt(document.getElementById('st-prd').textContent || 0) + 2;
+      }
+
+      // Reload full data to update charts
+      setTimeout(loadLiveData, 500);
+    }
+  } catch(e) {
+    toast('Prediction error: ' + e.message, 'err');
+  }
+}
+
+// ── Scheduler ─────────────────────────────────────────────────────────
+async function startScheduler(interval = 30) {
+  try {
+    const data = await api('/api/ai/scheduler/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'start', interval }),
+    });
+    if (data.running) {
+      document.getElementById('sched-status').className = 'badge badge-g';
+      document.getElementById('sched-status').textContent = 'RUNNING';
+      toast(`Auto-predict every ${interval}s started`, 'ok');
+      startCountdown(interval);
+    }
+  } catch(e) { toast('Scheduler error: ' + e.message, 'err'); }
+}
+
+async function stopScheduler() {
+  try {
+    await api('/api/ai/scheduler/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'stop' }),
+    });
+    document.getElementById('sched-status').className = 'badge badge-r';
+    document.getElementById('sched-status').textContent = 'STOPPED';
+    toast('Scheduler stopped', 'info');
+  } catch(e) {}
+}
+
+// ── Chart helpers ─────────────────────────────────────────────────────
+function loadChart() { renderMainChart(state.liveData); }
+
+// ── Init ──────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  await loadLiveData();
+  await loadPDFList();
+  startCountdown(30);
+
+  // Check scheduler status
+  try {
+    const st = await api('/api/ai/scheduler/');
+    if (st.running) {
+      document.getElementById('sched-status').className = 'badge badge-g';
+      document.getElementById('sched-status').textContent = 'RUNNING';
+    }
+  } catch(e) {}
+});
+</script>
+</body>
+</html>
